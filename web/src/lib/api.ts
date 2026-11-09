@@ -4,12 +4,14 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   const data = await response.json();
   if (!response.ok) {
@@ -83,10 +85,27 @@ export interface Device {
   arch: string;
   version: string;
   online: boolean;
+  capabilities: string[];
   transport: string;
   rtt: number | null;
   last_seen: string;
 }
+export interface DeviceEndpoint {
+  family: "ipv4" | "ipv6";
+  bind_address: string;
+  host: string;
+  port: number;
+  protocol: "tcp" | "udp";
+  process_name?: string;
+}
+
+export interface EndpointSnapshot {
+  collected_at: string;
+  endpoints: DeviceEndpoint[];
+  truncated: boolean;
+  warnings?: string[];
+}
+
 export interface Connection {
   id: string;
   device_id: string;

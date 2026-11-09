@@ -535,6 +535,72 @@ label,
   flex-wrap: wrap;
   gap: 6px;
 }
+.endpoint-picker {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  min-width: 0;
+}
+.endpoint-content {
+  display: grid;
+  gap: 8px;
+}
+.endpoint-content p {
+  margin: 0;
+}
+.endpoint-list {
+  max-height: 220px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.endpoint-list:empty {
+  display: none;
+}
+.endpoint-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.endpoint-option:last-child {
+  border-bottom: 0;
+}
+.endpoint-option:hover,
+.endpoint-option:focus-visible {
+  background: var(--surface-hover);
+}
+.endpoint-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.endpoint-main,
+.endpoint-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.endpoint-main {
+  overflow-wrap: anywhere;
+}
+.endpoint-process {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.endpoint-meta {
+  text-align: right;
+  flex-shrink: 0;
+}
 form {
   display: grid;
   gap: 18px;

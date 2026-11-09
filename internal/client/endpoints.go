@@ -40,7 +40,6 @@ func collectEndpoints(ctx context.Context) (*protocol.EndpointSnapshot, error) {
 		snapshot.Endpoints = items[:protocol.MaxEndpoints]
 	}
 	names := make(map[int32]string)
-	missingNames := false
 	for i := range snapshot.Endpoints {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -57,16 +56,10 @@ func collectEndpoints(ctx context.Context) (*protocol.EndpointSnapshot, error) {
 			name = string(runes[:min(len(runes), 64)])
 			names[pid] = name
 		}
-		if name == "" {
-			missingNames = true
-		}
 		snapshot.Endpoints[i].ProcessName = name
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	if missingNames {
-		snapshot.Warnings = append(snapshot.Warnings, "部分进程名称无法读取")
 	}
 	return snapshot, nil
 }

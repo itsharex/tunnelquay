@@ -124,7 +124,9 @@ test("真实设备、隧道管理、连接筛选及响应式布局", async ({ pa
   ).toContainText("/api/client/binary?os=windows&arch=amd64");
   await page.getByText("systemd 常驻服务配置", { exact: true }).click();
   await expect(page.getByLabel("系统服务安装命令")).toHaveValue(
-    new RegExp(`sudo tunnelquay-client -service install -connect 'tq://\\S+@${address}'`),
+    new RegExp(
+      `sudo tunnelquay-client -service install -connect 'tq://\\S+@${address}'`,
+    ),
   );
   await expect(
     page.getByLabel("/etc/systemd/system/tunnelquay-client.service"),
@@ -157,15 +159,86 @@ test("真实设备、隧道管理、连接筛选及响应式布局", async ({ pa
   await expect(page.getByText("本地设备", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "隧道", exact: true }).click();
   await page.getByRole("button", { name: "新建隧道", exact: true }).click();
+  const endpointSearch = page.getByRole("searchbox", { name: "搜索设备端口" });
+  const tcpEndpoint = page.getByRole("button", {
+    name: new RegExp(`^选择 TCP 127\\.0\\.0\\.1:${targetPort} `),
+  });
+  const udpEndpoint = page.getByRole("button", {
+    name: new RegExp(`^选择 UDP 127\\.0\\.0\\.1:${targetPort} `),
+  });
+  await endpointSearch.fill(String(targetPort));
+  await expect(tcpEndpoint).toBeVisible();
+  await expect(udpEndpoint).toBeVisible();
+  await expect(tcpEndpoint.locator(".endpoint-process")).not.toHaveText("—");
+  await page.screenshot({
+    path: "test-results/discovery-desktop.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: "test-results/discovery-mobile.png",
+    fullPage: true,
+  });
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await endpointSearch.press("ArrowDown");
+  await expect(tcpEndpoint).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+    `TCP ${targetPort}`,
+  );
+  await expect(page.getByLabel("目标地址", { exact: true })).toHaveValue(
+    "127.0.0.1",
+  );
+  await expect(page.getByLabel("目标端口", { exact: true })).toHaveValue(
+    String(targetPort),
+  );
+  await page.getByRole("button", { name: "从设备选择", exact: true }).click();
+  await endpointSearch.fill(String(targetPort));
+  await udpEndpoint.click();
+  await expect(page.getByLabel("协议", { exact: true })).toHaveValue("udp");
+  await page.getByLabel("名称", { exact: true }).fill("");
+  await page.getByText("常用服务预设", { exact: true }).click();
   await page.getByRole("button", { name: "SSH (22)", exact: true }).click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("SSH");
   await expect(page.getByLabel("目标端口", { exact: true })).toHaveValue("22");
   await page.getByLabel("名称", { exact: true }).fill("浏览器验收隧道");
-  await page.getByLabel("目标端口", { exact: true }).fill(String(targetPort));
+  await page.getByRole("button", { name: "从设备选择", exact: true }).click();
+  await endpointSearch.fill(String(targetPort));
+  await tcpEndpoint.click();
+  await page.getByRole("button", { name: "从设备选择", exact: true }).click();
+  await expect(tcpEndpoint).toBeVisible();
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(tcpEndpoint).toBeVisible();
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+    "浏览器验收隧道",
+  );
+  await expect(page.getByLabel("目标端口", { exact: true })).toHaveValue(
+    String(targetPort),
+  );
+  await page.getByRole("button", { name: "手动填写", exact: true }).click();
   await page.getByRole("button", { name: /填入当前 IP/ }).click();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByText("监听就绪", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "克隆 浏览器验收隧道" }).click();
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+    "浏览器验收隧道-副本",
+  );
+  await expect(endpointSearch).not.toBeVisible();
+  await expect(page.getByLabel("目标端口", { exact: true })).toHaveValue(
+    String(targetPort),
+  );
+  await page.getByRole("button", { name: "从设备选择", exact: true }).click();
+  await endpointSearch.fill(String(targetPort));
+  await expect(
+    tcpEndpoint.getByText("已有隧道", { exact: true }),
+  ).toBeVisible();
+  await expect(tcpEndpoint).toBeEnabled();
+  await tcpEndpoint.click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     "浏览器验收隧道-副本",
   );
@@ -287,7 +360,9 @@ test("真实设备、隧道管理、连接筛选及响应式布局", async ({ pa
     path: "test-results/identity-revoked-mobile.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "删除 本地设备", exact: true }).click();
+  await page
+    .getByRole("button", { name: "删除 本地设备", exact: true })
+    .click();
   await page.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(page.getByText("暂无设备", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);

@@ -20,6 +20,7 @@ import {
   type Tunnel,
 } from "../lib/api";
 import { Button } from "../components/ui/button";
+import { EndpointPicker } from "../components/EndpointPicker";
 import {
   ConfirmModal,
   CopyAction,
@@ -36,7 +37,12 @@ const PRESETS = [
   { label: "HTTPS (443)", name: "HTTPS", protocol: "tcp", port: 443 },
   { label: "RDP (3389)", name: "RDP", protocol: "both", port: 3389 },
   { label: "MySQL (3306)", name: "MySQL", protocol: "tcp", port: 3306 },
-  { label: "PostgreSQL (5432)", name: "PostgreSQL", protocol: "tcp", port: 5432 },
+  {
+    label: "PostgreSQL (5432)",
+    name: "PostgreSQL",
+    protocol: "tcp",
+    port: 5432,
+  },
 ] as const;
 
 export function Tunnels() {
@@ -53,6 +59,12 @@ export function Tunnels() {
   const [copiedPort, setCopiedPort] = useState<string | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
   const names = new Map(devices.data.map((d) => [d.id, d.name]));
+  const selectedDeviceId =
+    edit?.device_id ||
+    devices.data.find((d) => d.online && !d.revoked)?.id ||
+    devices.data.find((d) => !d.revoked)?.id ||
+    devices.data[0]?.id ||
+    "";
   const rawAddress =
     settings.data?.public_address || settings.data?.suggested_address || "";
   const publicHost = rawAddress ? rawAddress.replace(/:\d+$/, "") : "";
@@ -331,73 +343,91 @@ export function Tunnels() {
           }}
         >
           <form onSubmit={submit}>
-            {!edit.id && (
-              <div className="preset-row" role="group" aria-label="常用服务预设">
-                {PRESETS.map((preset) => (
-                  <Button
-                    key={preset.name}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setEdit({
-                        ...edit,
-                        name:
-                          !edit.name ||
-                          PRESETS.some((p) => p.name === edit.name)
-                            ? preset.name
-                            : edit.name,
-                        protocol: preset.protocol,
-                        target_port: preset.port,
-                      })
-                    }
-                  >
-                    {preset.label}
-                  </Button>
-                ))}
-              </div>
-            )}
             <label>
-              名称
-              <input
-                name="name"
-                value={edit.name || ""}
-                onChange={(e) => setEdit({ ...edit, name: e.target.value })}
-                required
-                maxLength={128}
-                autoFocus
-              />
+              设备
+              <select
+                name="device_id"
+                value={selectedDeviceId}
+                onChange={(e) =>
+                  setEdit({ ...edit, device_id: e.target.value })
+                }
+                disabled={!!edit.id}
+              >
+                {devices.data.map((d) => (
+                  <option key={d.id} value={d.id} disabled={d.revoked}>
+                    {d.name}
+                    {d.revoked ? " · 已撤销" : d.online ? "" : " · 离线"}
+                  </option>
+                ))}
+              </select>
+              {edit.id && (
+                <input type="hidden" name="device_id" value={edit.device_id} />
+              )}
             </label>
+            <EndpointPicker
+              key={selectedDeviceId}
+              device={devices.data.find((d) => d.id === selectedDeviceId)}
+              tunnels={tunnels.data}
+              initiallyOpen={!edit.id && !edit.target_port}
+              onSelect={(endpoint) =>
+                setEdit(
+                  (current) =>
+                    current && {
+                      ...current,
+                      device_id: selectedDeviceId,
+                      host: endpoint.host,
+                      target_port: endpoint.port,
+                      protocol: endpoint.protocol,
+                      name:
+                        current.name ||
+                        `${protocolName(endpoint.protocol)} ${endpoint.port}`,
+                    },
+                )
+              }
+            />
+            {!edit.id && (
+              <details>
+                <summary>常用服务预设</summary>
+                <div
+                  className="preset-row"
+                  role="group"
+                  aria-label="常用服务预设"
+                >
+                  {PRESETS.map((preset) => (
+                    <Button
+                      key={preset.name}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setEdit({
+                          ...edit,
+                          name:
+                            !edit.name ||
+                            PRESETS.some((p) => p.name === edit.name)
+                              ? preset.name
+                              : edit.name,
+                          protocol: preset.protocol,
+                          target_port: preset.port,
+                        })
+                      }
+                    >
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+              </details>
+            )}
             <div className="form-grid">
               <label>
-                设备
-                <select
-                  name="device_id"
-                  value={
-                    edit.device_id ||
-                    devices.data.find((d) => !d.revoked)?.id ||
-                    devices.data[0]?.id ||
-                    ""
-                  }
-                  onChange={(e) =>
-                    setEdit({ ...edit, device_id: e.target.value })
-                  }
-                  disabled={!!edit.id}
-                >
-                  {devices.data.map((d) => (
-                    <option key={d.id} value={d.id} disabled={d.revoked}>
-                      {d.name}
-                      {d.revoked ? " · 已撤销" : d.online ? "" : " · 离线"}
-                    </option>
-                  ))}
-                </select>
-                {edit.id && (
-                  <input
-                    type="hidden"
-                    name="device_id"
-                    value={edit.device_id}
-                  />
-                )}
+                名称
+                <input
+                  name="name"
+                  value={edit.name || ""}
+                  onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+                  required
+                  maxLength={128}
+                />
               </label>
               <label>
                 协议
@@ -417,6 +447,7 @@ export function Tunnels() {
               <label>
                 目标地址
                 <input
+                  id="tunnel-host"
                   name="host"
                   value={edit.host || ""}
                   onChange={(e) => setEdit({ ...edit, host: e.target.value })}
