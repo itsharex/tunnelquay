@@ -21,41 +21,42 @@ import (
 
 type Options struct{ Listen, DataDir string }
 type peer struct {
-	session *transport.Session
-	control *protocol.Codec
-	stream  protocol.Stream
-	pending sync.Map
-	done    chan struct{}
-	device  store.Device
+	session     *transport.Session
+	control     *protocol.Codec
+	stream      protocol.Stream
+	pending     sync.Map
+	done        chan struct{}
+	device      store.Device
+	discovering atomic.Bool
 }
 type Server struct {
-	Options           Options
-	Store             *store.Store
-	Identity          *transport.Identity
-	mu                sync.RWMutex
-	opMu              sync.Mutex
-	packageMu         sync.Mutex
-	upgradeMu         sync.Mutex
-	peers             map[string]*peer
-	devices           map[string]store.Device
-	tunnels           map[string]*store.Tunnel
-	running           map[string]*runtimeTunnel
-	udpQueuedBytes    atomic.Int64
-	historyBacklog    atomic.Int64
-	peerSlots         chan struct{}
-	fileSlots         chan struct{}
-	rateSamples       map[string][2]int64
-	rateSampleAt      time.Time
-	connections       map[string]*activeConnection
-	sessions          map[string]loginSession
-	loginAttempts     map[string]loginAttempt
-	listener          net.Listener
-	http              *http.Server
-	ctx               context.Context
-	cancel            context.CancelFunc
-	wg                sync.WaitGroup
-	closed            bool
-	TemporaryPassword string
+	Options            Options
+	Store              *store.Store
+	Identity           *transport.Identity
+	mu                 sync.RWMutex
+	opMu               sync.Mutex
+	packageMu          sync.Mutex
+	upgradeMu          sync.Mutex
+	peers              map[string]*peer
+	devices            map[string]store.Device
+	tunnels            map[string]*store.Tunnel
+	running            map[string]*runtimeTunnel
+	udpQueuedBytes     atomic.Int64
+	historyBacklog     atomic.Int64
+	peerSlots          chan struct{}
+	fileSlots          chan struct{}
+	rateSamples        map[string][2]int64
+	rateSampleAt       time.Time
+	connections        map[string]*activeConnection
+	sessions           map[string]loginSession
+	loginAttempts      map[string]loginAttempt
+	listener           net.Listener
+	http               *http.Server
+	ctx                context.Context
+	cancel             context.CancelFunc
+	wg                 sync.WaitGroup
+	closed             bool
+	TemporaryPassword  string
 	historyMu          sync.Mutex
 	flushMu            sync.Mutex
 	finished           []store.Connection

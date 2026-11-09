@@ -120,6 +120,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	})
 	protected.HandleFunc("POST /api/auth/password", s.changePassword)
 	protected.HandleFunc("GET /api/devices", s.listDevices)
+	protected.HandleFunc("GET /api/devices/{id}/endpoints", s.listDeviceEndpoints)
 	protected.HandleFunc("PATCH /api/devices/{id}", s.renameDevice)
 	protected.HandleFunc("POST /api/devices/{id}/revoke", s.revokeDevice)
 	protected.HandleFunc("DELETE /api/devices/{id}", s.deleteDevice)

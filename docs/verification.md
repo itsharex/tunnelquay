@@ -6,6 +6,10 @@
 
 当前无已知待修复缺陷。此前记录的“服务端收到未知控制请求未返回错误”已在 [server.go](../internal/server/server.go) 修复并由 `TestControlRequestTimesOutAndUnknownMessageReturnsError` 回归验证。
 
+## 设备端口发现接口（2026-11-09）
+
+Windows amd64、Go 1.26.0 执行 `go test ./internal/... -short -count=1 -timeout=3m` 通过。新增测试覆盖真实 IPv4、IPv6 TCP/UDP 端点与自身进程名称，通配地址转换、端点去重、已连接套接字过滤、IPv6 作用域保留、最大结果控制帧、旧客户端能力兼容，以及经认证 API 和真实控制连接完成发现。API 验证包括未登录拒绝、设备不存在、离线、能力缺失与重复请求限制。Linux、macOS 尚未执行本次功能的原生运行验证。
+
 ## 架构简化与无状态客户端重构验收（2026-11-07）
 
 正式发版前完成核心架构收敛：

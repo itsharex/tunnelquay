@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sanjeever/tunnelquay/internal/buildinfo"
@@ -25,6 +26,7 @@ type Client struct {
 	wg                  sync.WaitGroup
 	upgradeMu           sync.Mutex
 	installed           chan struct{}
+	discovering         atomic.Bool
 }
 
 func New(opts Options) (*Client, error) {
@@ -152,6 +154,14 @@ func (c *Client) Connect(ctx context.Context) error {
 		case "upgrade":
 			message := m
 			c.wg.Go(func() { c.upgrade(sessionCtx, session, codec, message) })
+			continue
+		case "list_endpoints":
+			if !c.discovering.CompareAndSwap(false, true) {
+				reply.Code, reply.Error = "discovery_busy", "正在读取设备端口，请稍后重试"
+				break
+			}
+			id := m.ID
+			c.wg.Go(func() { c.discoverEndpoints(sessionCtx, codec, id) })
 			continue
 		default:
 			reply.Code = "unsupported_message"

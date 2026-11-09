@@ -17,8 +17,28 @@ const HeartbeatInterval = 10 * time.Second
 const HeartbeatTimeout = 60 * time.Second
 const ControlIdleTimeout = 90 * time.Second
 const ControlRequestTimeout = 10 * time.Second
+const EndpointDiscoveryTimeout = 5 * time.Second
+const MaxEndpoints = 1024
 
-var Capabilities = []string{"tcp", "udp", "upgrade-v1"}
+const EndpointDiscoveryCapability = "endpoint-discovery-v1"
+
+var Capabilities = []string{"tcp", "udp", "upgrade-v1", EndpointDiscoveryCapability}
+
+type Endpoint struct {
+	Family      string `json:"family"`
+	BindAddress string `json:"bind_address"`
+	Host        string `json:"host"`
+	Port        uint16 `json:"port"`
+	Protocol    string `json:"protocol"`
+	ProcessName string `json:"process_name,omitempty"`
+}
+
+type EndpointSnapshot struct {
+	CollectedAt time.Time  `json:"collected_at"`
+	Endpoints   []Endpoint `json:"endpoints"`
+	Truncated   bool       `json:"truncated"`
+	Warnings    []string   `json:"warnings,omitempty"`
+}
 
 func NegotiateCapabilities(remote []string) []string {
 	var negotiated []string
@@ -43,19 +63,20 @@ type Hello struct {
 }
 
 type Message struct {
-	Type         string          `json:"type"`
-	ID           string          `json:"id,omitempty"`
-	Code         string          `json:"code,omitempty"`
-	Error        string          `json:"error,omitempty"`
-	Challenge    string          `json:"challenge,omitempty"`
-	Signature    string          `json:"signature,omitempty"`
-	Protocol     int             `json:"protocol,omitempty"`
-	Capabilities []string        `json:"capabilities,omitempty"`
-	Hello        *Hello          `json:"hello,omitempty"`
-	Network      string          `json:"network,omitempty"`
-	Target       string          `json:"target,omitempty"`
-	Size         int64           `json:"size,omitempty"`
-	Task         json.RawMessage `json:"task,omitempty"`
+	Type         string            `json:"type"`
+	ID           string            `json:"id,omitempty"`
+	Code         string            `json:"code,omitempty"`
+	Error        string            `json:"error,omitempty"`
+	Challenge    string            `json:"challenge,omitempty"`
+	Signature    string            `json:"signature,omitempty"`
+	Protocol     int               `json:"protocol,omitempty"`
+	Capabilities []string          `json:"capabilities,omitempty"`
+	Hello        *Hello            `json:"hello,omitempty"`
+	Network      string            `json:"network,omitempty"`
+	Target       string            `json:"target,omitempty"`
+	Size         int64             `json:"size,omitempty"`
+	Task         json.RawMessage   `json:"task,omitempty"`
+	Endpoints    *EndpointSnapshot `json:"endpoints,omitempty"`
 }
 
 type Stream interface {

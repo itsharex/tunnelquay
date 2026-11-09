@@ -26,6 +26,8 @@ Web 反向代理转发 HTTP 到服务端监听端口，保留 Host，并在 HTTP
 
 ## 行为验证
 
+设备端口发现通过已认证的管理接口按需触发，能力与边界见 [设备端口发现](design.md#设备端口发现)。macOS 采集使用系统 `lsof`，需要该命令位于客户端运行环境的 PATH；普通用户可见端口范围受系统权限限制。无需为使用端口选择提升客户端权限，未显示的目标可手动填写；进程名称读取不到时不影响端点选择。
+
 先完成前端构建，再执行 `go test ./... -timeout=5m` 与 `go vet ./...`。非 `-short` 测试会额外运行代表性负载（`TestRepresentativeLoad`）与实际客户端替换、退出、重启升级验证（`TestActualClientReplacementExitAndRestart`）。系统在发送阶段以 `EMSGSIZE` 拒绝 65507 字节 UDP 报文时，最大数据报子用例明确跳过，8192 字节用例仍执行。全部验证覆盖范围与平台记录见 [验收记录](verification.md)。
 
 竞争检测需支持 CGO 的本机工具链；CI 命令为 `go test -race ./internal/... -short -timeout=3m`，`-short` 会跳过代表性负载与实际升级。

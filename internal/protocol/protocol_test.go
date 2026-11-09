@@ -3,6 +3,7 @@ package protocol
 import (
 	"bytes"
 	"encoding/binary"
+	"strings"
 	"testing"
 )
 
@@ -32,5 +33,23 @@ func TestNegotiationAndOptionalFields(t *testing.T) {
 	binary.Write(&b, binary.BigEndian, uint32(MaxFrame+1))
 	if Read(&b, &m) == nil {
 		t.Fatal("应拒绝过大消息")
+	}
+}
+
+func TestEndpointDiscoveryIsOptionalAndFitsFrame(t *testing.T) {
+	old := []string{"tcp", "udp", "upgrade-v1"}
+	if err := Negotiate(Hello{Protocols: []int{Version}, Capabilities: old}); err != nil {
+		t.Fatal("端口发现不能成为接入必要能力", err)
+	}
+	if Has(NegotiateCapabilities(old), EndpointDiscoveryCapability) {
+		t.Fatal("旧客户端协商出未声明的端口发现能力")
+	}
+	snapshot := &EndpointSnapshot{Endpoints: make([]Endpoint, MaxEndpoints)}
+	for i := range snapshot.Endpoints {
+		snapshot.Endpoints[i] = Endpoint{Family: "ipv6", BindAddress: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff%1234567890", Host: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff%1234567890", Port: 65535, Protocol: "tcp", ProcessName: strings.Repeat("测", 64)}
+	}
+	var buf bytes.Buffer
+	if err := Write(&buf, Message{Type: "endpoints", Endpoints: snapshot}); err != nil {
+		t.Fatal("最大端口列表超过控制帧上限", err)
 	}
 }
