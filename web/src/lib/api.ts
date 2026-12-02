@@ -130,6 +130,24 @@ export interface Settings {
   port_max: number;
   credential: string;
 }
+export interface SiteSettings {
+  suffix: string;
+  https_port: number;
+  http_port: number;
+}
+export interface Site {
+  domain: string;
+  device_id: string;
+  host: string;
+  target_port: number;
+  allow_cidrs: string;
+  enabled: boolean;
+  device_online: boolean;
+  expires?: string;
+  cert_error?: string;
+  next_attempt?: string;
+  target_error?: string;
+}
 export const protocolName = (value: string) =>
   value === "both" ? "TCP + UDP" : value.toUpperCase();
 export const time = (value: string | null) =>

@@ -1,8 +1,102 @@
 import { useState, type FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
-import { api, useLoad, type Settings as SettingsData } from "../lib/api";
+import {
+  api,
+  useLoad,
+  type Settings as SettingsData,
+  type SiteSettings,
+} from "../lib/api";
 import { Button } from "../components/ui/button";
 import { ConfirmModal, ErrorMessage } from "../components/common";
+
+function SiteEntrySettings() {
+  const settings = useLoad<SiteSettings | null>("/site-settings", null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      const next = await api<SiteSettings>("/site-settings", "PUT", {
+        suffix: data.get("suffix"),
+        https_port: Number(data.get("https_port")),
+        http_port: Number(data.get("http_port")),
+      });
+      settings.setData(next);
+      setSaved(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section id="site-settings">
+      <h2 id="site-entry-heading">HTTPS 站点入口</h2>
+      <ErrorMessage message={error || settings.error} />
+      {settings.data && (
+        <form
+          aria-labelledby="site-entry-heading"
+          onSubmit={save}
+          onChange={() => setSaved(false)}
+        >
+          <label>
+            托管域名后缀
+            <input
+              name="suffix"
+              placeholder="apps.example.com"
+              defaultValue={settings.data.suffix}
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          </label>
+          <div className="form-grid">
+            <label>
+              本机 HTTPS 端口
+              <input
+                name="https_port"
+                type="number"
+                min={1}
+                max={65535}
+                required
+                defaultValue={settings.data.https_port}
+              />
+            </label>
+            <label>
+              本机 HTTP 验证端口
+              <input
+                name="http_port"
+                type="number"
+                min={1}
+                max={65535}
+                required
+                defaultValue={settings.data.http_port}
+              />
+            </label>
+          </div>
+          <small className="muted">
+            配置后缀将启用自动证书，并接受{" "}
+            <a
+              href="https://letsencrypt.org/repository/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Let’s Encrypt 订户协议
+            </a>
+            。
+          </small>
+          <Button type="submit" variant="outline" disabled={busy}>
+            {busy ? "正在保存…" : saved ? "站点入口已保存" : "保存站点入口"}
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}
 
 export function Settings() {
   const settings = useLoad<SettingsData | null>("/settings", null);
@@ -135,6 +229,7 @@ export function Settings() {
             </form>
           </section>
         )}
+        <SiteEntrySettings />
         <section>
           <h2>管理密码</h2>
           <form onSubmit={password} onChange={() => setPasswordSaved(false)}>

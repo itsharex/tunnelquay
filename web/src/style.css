@@ -610,6 +610,16 @@ form {
   grid-template-columns: 1fr 1fr;
   gap: 18px 16px;
 }
+.site-domain-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.site-domain-field input {
+  flex: 1;
+  min-width: 64px;
+}
 .check-label {
   flex-direction: row;
   align-items: center;
@@ -1061,9 +1071,13 @@ details[open] > summary::after {
   .brand {
     padding: 0 0 14px;
   }
+  .brand-version {
+    margin-left: 0;
+  }
   nav {
     display: flex;
     gap: 2px;
+    flex-wrap: wrap;
   }
   nav a {
     padding: 8px 11px;

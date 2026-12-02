@@ -10,6 +10,7 @@ import {
   type Connection,
   type Device,
   type Tunnel,
+  type Site,
 } from "../lib/api";
 import { Button } from "../components/ui/button";
 import { Drawer, Empty, ErrorMessage, State } from "../components/common";
@@ -34,6 +35,7 @@ export function Connections() {
   const { data, loading, error } = connections;
   const devices = useLoad<Device[]>("/devices", []);
   const tunnels = useLoad<Tunnel[]>("/tunnels", []);
+  const sites = useLoad<Site[]>("/sites", []);
   const [detail, setDetail] = useState<Connection | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -108,12 +110,17 @@ export function Connections() {
           </select>
         </label>
         <label className="sr-label">
-          隧道
+          隧道或站点
           <select name="tunnel_id" defaultValue={params.get("tunnel_id") || ""}>
-            <option value="">全部隧道</option>
+            <option value="">全部隧道与站点</option>
             {tunnels.data.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
+              </option>
+            ))}
+            {sites.data.map((s) => (
+              <option key={s.domain} value={s.domain}>
+                {s.domain}
               </option>
             ))}
           </select>
@@ -124,6 +131,7 @@ export function Connections() {
             <option value="">全部协议</option>
             <option value="tcp">TCP</option>
             <option value="udp">UDP</option>
+            <option value="https">HTTPS</option>
           </select>
         </label>
         <label className="sr-label">
@@ -159,7 +167,7 @@ export function Connections() {
           <table>
             <thead>
               <tr>
-                <th>隧道 / 设备</th>
+                <th>隧道或站点 / 设备</th>
                 <th>协议</th>
                 <th>来源</th>
                 <th>目标</th>
@@ -280,7 +288,7 @@ export function Connections() {
               </dd>
             </div>
             {[
-              ["隧道", detail.tunnel_name],
+              [detail.protocol === "https" ? "站点" : "隧道", detail.tunnel_name],
               ["设备", detail.device_name],
               ["协议", protocolName(detail.protocol)],
               ["来源", detail.source],

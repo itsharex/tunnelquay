@@ -433,7 +433,7 @@ export function Devices({ serverVersion = "" }: { serverVersion?: string }) {
       {confirmDelete && (
         <ConfirmModal
           title="删除离线设备"
-          description={`删除离线设备“${confirmDelete.name}”？关联隧道将一并删除。`}
+          description={`删除离线设备“${confirmDelete.name}”？关联隧道和 HTTPS 站点将一并删除。`}
           confirmText="确认删除"
           busy={busy}
           onConfirm={() => remove(confirmDelete)}

@@ -157,6 +157,61 @@ test("真实设备、隧道管理、连接筛选及响应式布局", async ({ pa
   await page.getByLabel("设备名称").fill("本地设备");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByText("本地设备", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "站点", exact: true }).click();
+  await page.getByRole("link", { name: "配置站点域名后缀" }).click();
+  await page.getByLabel("托管域名后缀").fill("apps.example.com");
+  for (const label of ["本机 HTTPS 端口", "本机 HTTP 验证端口"]) {
+    const listener = createServer();
+    await new Promise<void>((resolve) =>
+      listener.listen(0, "127.0.0.1", resolve),
+    );
+    const port = (listener.address() as { port: number }).port;
+    await new Promise<void>((resolve) => listener.close(() => resolve()));
+    await page.getByLabel(label).fill(String(port));
+  }
+  await page.getByRole("button", { name: "保存站点入口" }).click();
+  await expect(
+    page.getByRole("button", { name: "站点入口已保存" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "站点", exact: true }).click();
+  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByLabel("域名前缀").fill("nas");
+  await page
+    .getByRole("searchbox", { name: "搜索设备端口" })
+    .fill(String(targetPort));
+  await page
+    .getByRole("button", {
+      name: new RegExp(`^选择 TCP 127\\.0\\.0\\.1:${targetPort} `),
+    })
+    .click();
+  await expect(page.getByLabel("目标端口")).toHaveValue(String(targetPort));
+  await page.getByLabel("启用站点").uncheck();
+  await page.getByRole("button", { name: "保存站点" }).click();
+  await expect(
+    page.getByRole("link", { name: "nas.apps.example.com" }),
+  ).toHaveAttribute("href", "https://nas.apps.example.com");
+  await page.screenshot({
+    path: "test-results/sites-desktop.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "编辑 nas.apps.example.com" }).click();
+  await expect(page.getByLabel("域名前缀")).toHaveValue("nas");
+  await page.screenshot({
+    path: "test-results/site-editor-mobile.png",
+    animations: "disabled",
+    fullPage: true,
+  });
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "删除 nas.apps.example.com" }).click();
+  await page.getByRole("button", { name: "删除站点", exact: true }).click();
+  await expect(page.getByText("暂无站点", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "隧道", exact: true }).click();
   await page.getByRole("button", { name: "新建隧道", exact: true }).click();
   const endpointSearch = page.getByRole("searchbox", { name: "搜索设备端口" });

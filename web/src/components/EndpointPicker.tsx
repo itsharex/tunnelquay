@@ -13,12 +13,16 @@ import { Button } from "./ui/button";
 
 export function EndpointPicker({
   device,
-  tunnels,
+  tunnels = [],
+  tcpOnly = false,
+  targetInputId = "tunnel-host",
   initiallyOpen,
   onSelect,
 }: {
   device?: Device;
-  tunnels: Tunnel[];
+  tunnels?: Tunnel[];
+  tcpOnly?: boolean;
+  targetInputId?: string;
   initiallyOpen: boolean;
   onSelect: (endpoint: DeviceEndpoint) => void;
 }) {
@@ -75,10 +79,12 @@ export function EndpointPicker({
   }, [deviceId, unavailable, open, revision]);
 
   const search = query.trim().toLowerCase();
-  const items = (snapshot?.endpoints || []).filter((item) =>
-    `${item.bind_address} ${item.host} ${item.port} ${item.protocol} ${item.process_name || ""}`
-      .toLowerCase()
-      .includes(search),
+  const items = (snapshot?.endpoints || []).filter(
+    (item) =>
+      (!tcpOnly || item.protocol === "tcp") &&
+      `${item.bind_address} ${item.host} ${item.port} ${item.protocol} ${item.process_name || ""}`
+        .toLowerCase()
+        .includes(search),
   );
 
   return (
@@ -106,7 +112,7 @@ export function EndpointPicker({
             aria-controls="device-endpoints"
             onClick={() => {
               setOpen(!open);
-              if (open) document.getElementById("tunnel-host")?.focus();
+              if (open) document.getElementById(targetInputId)?.focus();
             }}
           >
             {open ? "手动填写" : "从设备选择"}

@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter, NavLink, Routes, Route } from "react-router-dom";
 import {
   Cable,
+  Globe,
   Monitor,
   ArrowLeftRight,
   Settings as SettingsIcon,
@@ -18,6 +19,7 @@ import { Button } from "./components/ui/button";
 import { BrandMark } from "./components/common";
 import { Auth } from "./pages/Auth";
 import { Tunnels } from "./pages/Tunnels";
+import { Sites } from "./pages/Sites";
 import { Devices } from "./pages/Devices";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
@@ -103,6 +105,7 @@ function App() {
         <nav aria-label="主导航">
           {[
             ["隧道", "/", Cable],
+            ["站点", "/sites", Globe],
             ["设备", "/devices", Monitor],
             ["连接", "/connections", ArrowLeftRight],
             ["设置", "/settings", SettingsIcon],
@@ -133,6 +136,7 @@ function App() {
       <main>
         <Routes>
           <Route path="/" element={<Tunnels />} />
+          <Route path="/sites" element={<Sites />} />
           <Route
             path="/devices"
             element={<Devices serverVersion={serverVersion} />}
