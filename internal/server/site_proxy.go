@@ -122,6 +122,8 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "站点连接已达上限或服务正在关闭", 503)
 		return
 	}
+	s.wg.Add(1)
+	defer s.wg.Done()
 	if p == nil || s.devices[site.DeviceID].Revoked {
 		s.mu.Unlock()
 		s.finish(c, "failed", "设备离线")

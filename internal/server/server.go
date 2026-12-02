@@ -43,6 +43,7 @@ type Server struct {
 	running            map[string]*runtimeTunnel
 	sites              map[string]*siteRuntime
 	siteSettings       siteSettings
+	gateway            *siteGateway
 	udpQueuedBytes     atomic.Int64
 	historyBacklog     atomic.Int64
 	peerSlots          chan struct{}
@@ -122,6 +123,16 @@ func (s *Server) Start() error {
 		return err
 	}
 	s.listener = l
+	if s.siteSettings.Suffix != "" {
+		g, err := s.prepareGateway(s.siteSettings)
+		if err != nil {
+			l.Close()
+			return err
+		}
+		s.mu.Lock()
+		s.startGatewayLocked(g)
+		s.mu.Unlock()
+	}
 	mux := cmux.New(l)
 	mux.SetReadTimeout(10 * time.Second)
 	tlsListener := tls.NewListener(mux.Match(cmux.TLS()), s.Identity.TLS())
@@ -191,6 +202,9 @@ func (s *Server) Close() error {
 	s.opMu.Lock()
 	s.mu.Lock()
 	s.closed = true
+	if s.gateway != nil {
+		s.gateway.close()
+	}
 	for domain := range s.sites {
 		s.retireSiteLocked(domain, true)
 	}

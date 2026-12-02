@@ -113,15 +113,41 @@ func (s *Server) saveSiteSettings(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 409, "settings_in_use", errors.New("已有站点使用该后缀"))
 		return
 	}
+	var prepared *siteGateway
+	if cfg.Suffix != "" {
+		if s.gateway != nil && (cfg.HTTPSPort != s.siteSettings.HTTPSPort || cfg.HTTPPort != s.siteSettings.HTTPPort) {
+			apiError(w, 409, "settings_in_use", errors.New("更换监听端口前请先停用站点入口"))
+			return
+		}
+		if s.gateway == nil {
+			var err error
+			prepared, err = s.prepareGateway(cfg)
+			if err != nil {
+				apiError(w, 409, "listen_failed", err)
+				return
+			}
+		}
+	}
 	raw, err := json.Marshal(cfg)
 	if err == nil {
 		err = s.Store.Set("site_settings", string(raw))
 	}
 	if err != nil {
+		if prepared != nil {
+			prepared.close()
+			prepared.cache.Stop()
+		}
 		apiError(w, 500, "storage_failed", err)
 		return
 	}
 	s.siteSettings = cfg
+	if prepared != nil {
+		s.startGatewayLocked(prepared)
+	}
+	if cfg.Suffix == "" && s.gateway != nil {
+		s.gateway.close()
+		s.gateway = nil
+	}
 	respond(w, 200, cfg)
 }
 
@@ -129,7 +155,20 @@ func (s *Server) listSites(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	items := make([]siteView, 0, len(s.sites))
 	for _, site := range s.sites {
-		items = append(items, siteView{siteConfig: site.siteConfig, DeviceOnline: s.devices[site.DeviceID].Online, TargetError: site.targetError})
+		v := siteView{siteConfig: site.siteConfig, DeviceOnline: s.devices[site.DeviceID].Online, TargetError: site.targetError}
+		if s.gateway != nil {
+			if state := s.gateway.certs[site.Domain]; state != nil {
+				v.CertError = state.failure
+				if state.pair != nil {
+					v.Expires = &state.pair.Leaf.NotAfter
+				}
+				if state.failure != "" {
+					next := state.next
+					v.NextAttempt = &next
+				}
+			}
+		}
+		items = append(items, v)
 	}
 	s.mu.RUnlock()
 	sort.Slice(items, func(i, j int) bool { return items[i].Domain < items[j].Domain })
@@ -184,6 +223,7 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 	}
 	s.retireSiteLocked(cfg.Domain, !cfg.Enabled)
 	s.sites[cfg.Domain] = &siteRuntime{siteConfig: cfg, allow: allow}
+	s.syncSiteCertificateLocked(cfg.Domain)
 	respond(w, 200, cfg)
 }
 
@@ -201,5 +241,6 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
 	}
 	s.retireSiteLocked(domain, true)
 	delete(s.sites, domain)
+	s.syncSiteCertificateLocked(domain)
 	respond(w, 200, map[string]bool{"ok": true})
 }

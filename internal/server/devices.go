@@ -40,6 +40,7 @@ func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	for domain, site := range s.sites {
 		if site.DeviceID == d.ID {
 			s.retireSiteLocked(domain, true)
+			s.syncSiteCertificateLocked(domain)
 		}
 	}
 	for _, t := range tunnels {
@@ -84,6 +85,7 @@ func (s *Server) DeleteDevice(id string) error {
 		if site.DeviceID == id {
 			s.retireSiteLocked(domain, true)
 			delete(s.sites, domain)
+			s.syncSiteCertificateLocked(domain)
 		}
 	}
 	return nil
