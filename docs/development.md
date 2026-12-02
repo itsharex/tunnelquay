@@ -16,7 +16,21 @@ Go 版本要求见 [go.mod](../go.mod)，前端依赖见 [web/package.json](../w
 
 Web 反向代理转发 HTTP 到服务端监听端口，保留 Host，并在 HTTPS 入口设置 `X-Forwarded-Proto: https` 与 `X-Forwarded-For`（或 `X-Real-IP`）。客户端直连公网 IP 或域名和接入端口，不经过 HTTP 反向代理。未保存客户端接入地址时，默认由当前请求主机名与服务端监听端口推导；若经反向代理访问且浏览器域名不能直接用于客户端 TCP 接入，需在设置中保存客户端直连的 `主机:端口`。
 
-备份时先停止服务端，再复制完整数据目录（包含 SQLite、`identity.json` 与发行包缓存）；身份文件丢失会使现有凭据失效。恢复时使用同一目录。客户端升级和重启保留完整身份目录（包含 `device-key.pem` 私钥）；私钥备份应放在受保护的位置。
+备份时先停止服务端，再复制完整数据目录（包含 SQLite、`identity.json`、发行包缓存与启用站点后生成的 `acme/`）。`acme/` 保存站点证书、私钥和 ACME 账户，服务端身份文件丢失会使现有接入凭据失效。恢复时使用同一目录。客户端升级和重启保留完整身份目录（包含 `device-key.pem` 私钥）。备份需按私钥保护。
+
+## 发布 HTTPS 站点
+
+首次启用前备份服务端数据目录和 Nginx 配置。新版会自动迁移数据库；如需回到旧二进制，请同时恢复升级前的数据库备份。
+
+1. 将 `*.apps.example.com` 的 A 记录指向公网 Nginx。发布 AAAA 时，确认该 IPv6 地址的 TCP 80 和 443 也能到达同一入口。以下示例域名均需替换为自己的域名。
+2. 在 TunnelQuay 的“设置 → HTTPS 站点入口”填写 `apps.example.com`，保存本机 HTTPS 和 HTTP 验证端口。后缀留空时入口停用。两个入口都绑定在服务端的 `127.0.0.1`，Nginx 需能访问同一网络命名空间的回环地址。
+3. 将 [Nginx 配置示例](examples/nginx-sites.conf) 合并到现有配置。确认 Nginx 具备 `stream`、`stream_ssl_preread` 和 `http_realip` 模块。公网 TCP 443 统一由 `stream` 监听，所有原有 HTTPS 虚拟主机改为本机共享的 `listen 127.0.0.1:9443 ssl proxy_protocol`，保留各自的域名、证书、权限和 `location` 规则。在这些虚拟主机共同生效的范围内配置 `set_real_ip_from 127.0.0.1` 与 `real_ip_header proxy_protocol`。使用 IPv6 时在公网入口补上相应的 IPv6 监听。
+4. 在公网 HTTP 80 上，apps 子域名的 `/.well-known/acme-challenge/` 应保留 Host 和路径，代理到本机 HTTP 验证端口。把跳转 HTTPS 的 `return` 放在普通 `location /` 中，避免覆盖验证路径。保留其他域名原有的 HTTP、续期和跳转规则。执行 `nginx -t` 通过后按现有部署方式重载，先访问一个已有站点，检查证书、响应和来源 IP。
+5. 进入“站点 → 新建站点”，填写前缀 `nas`，选设备和内网 HTTP 端口，也可手动填目标。保存后等证书状态变为“有效”，打开 `https://nas.apps.example.com`。在设备列表、站点列表和连接历史中分别检查设备状态、证书状态和来源。已有端口隧道可与新站点并行验收，确认登录、跳转、上传等实际业务正常后再释放原公网端口。
+
+证书申请失败时，先核对域名解析、公网 80 和验证路径转发；站点页会显示 CA 返回的错误与重试时间。已建立 HTTPS 连接后返回 503 时检查设备状态，返回 502 时检查设备到内网 HTTP 服务的地址和端口。迁移入口端口时，先清空后缀保存，然后以原后缀和新端口重新启用，并同步调整 Nginx 上游。站点配置和磁盘证书会保留。
+
+本地复验可执行 `go test ./internal/server -run TestSite -count=1`。设置环境变量 `TUNNELQUAY_TEST_NGINX` 为支持上述模块的 Nginx 可执行文件绝对路径时，`TestSiteACMELifecycle` 还会在临时目录启动 Nginx，用回环高端口验证文档样例的两个分支及 HTTP-01。测试使用本机 Pebble CA。
 
 ## 身份与撤销
 

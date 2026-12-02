@@ -6,6 +6,16 @@
 
 当前无已知待修复缺陷。此前记录的“服务端收到未知控制请求未返回错误”已在 [server.go](../internal/server/server.go) 修复并由 `TestControlRequestTimesOutAndUnknownMessageReturnsError` 回归验证。
 
+## HTTPS 站点（2026-12-02）
+
+Windows amd64、Go 1.26.0、Nginx 1.31.10 下运行 `go test ./... -count=1 -timeout=5m` 与 `go vet ./...` 通过。浏览器验收使用当前源码构建的服务端、客户端与 Chromium，两个 Playwright 用例均通过。
+
+- [Nginx 与 ACME](../internal/server/site_gateway_test.go) 在回环高端口运行文档示例和本机 Pebble CA。普通域名进入原 Nginx HTTPS 站点，apps 域名通过 SNI 透传，HTTP-01 经 Nginx 完成验证。核对来源 IP、首次签发、提前触发续期后证书序列号变化、CA 离线后旧证书仍可用，以及重建监听后从磁盘恢复证书。
+- [站点转发](../internal/server/sites_test.go) 使用两台独立客户端连接同一内网目标，核对 Host、转发头、来源白名单、设备离线 503、切换到不可达目标后返回 502，以及端口占用冲突。[流式测试](../internal/server/site_stream_test.go) 核对 SSE 首事件即时到达、5 MiB 上传下载校验、WebSocket 双向消息、停用后的连接释放和历史流量。
+- [数据库迁移](../internal/store/store_test.go) 验证已有端口隧道在升级后保留，删除设备同步清理站点。[面板验收](../web/e2e/admin.spec.ts) 覆盖入口配置、设备 TCP 端口选择、保存停用站点、编辑与删除；检查了桌面站点表格和 390px 窄屏表单。
+
+公网 DNS、生产 Let’s Encrypt 签发、生产 Nginx 切换以及 Linux、macOS 原生站点运行尚待部署环境验证。迁移步骤见 [发布 HTTPS 站点](development.md#发布-https-站点)。
+
 ## 设备端口发现接口（2026-11-09）
 
 Windows amd64、Go 1.26.0 执行 `go test ./internal/... -short -count=1 -timeout=3m` 通过。新增测试覆盖真实 IPv4、IPv6 TCP/UDP 端点与自身进程名称，通配地址转换、端点去重、已连接套接字过滤、IPv6 作用域保留、最大结果控制帧、旧客户端能力兼容，以及经认证 API 和真实控制连接完成发现。API 验证包括未登录拒绝、设备不存在、离线、能力缺失与重复请求限制。Linux、macOS 尚未执行本次功能的原生运行验证。
