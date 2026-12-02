@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -139,6 +140,12 @@ func (g *siteGateway) loadPair(ctx context.Context, domain string) (*tls.Certifi
 	pair, err := tls.X509KeyPair(cert, key)
 	if err != nil {
 		return nil, err
+	}
+	if pair.Leaf == nil {
+		pair.Leaf, err = x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := pair.Leaf.VerifyHostname(domain); err != nil {
 		return nil, err

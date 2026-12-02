@@ -138,6 +138,9 @@ func prepareBind(cfg store.Tunnel, old *runtimeTunnel) (*runtimeTunnel, error) {
 }
 
 func (s *Server) portFreeLocked(cfg store.Tunnel) bool {
+	if s.siteSettings.Suffix != "" && cfg.Protocol != "udp" && (cfg.PublicPort == s.siteSettings.HTTPSPort || cfg.PublicPort == s.siteSettings.HTTPPort) {
+		return false
+	}
 	if s.listener != nil {
 		_, port, _ := net.SplitHostPort(s.Addr())
 		if strconv.Itoa(cfg.PublicPort) == port {
@@ -210,7 +213,7 @@ func (s *Server) SaveTunnel(cfg store.Tunnel) (store.Tunnel, error) {
 			return t, errors.New("自动端口范围内没有可用端口")
 		}
 	} else if !s.portFreeLocked(cfg) {
-		return t, errors.New("公网端口已分配或与服务端接入端口冲突")
+		return t, errors.New("公网端口已分配或与服务端入口冲突")
 	}
 	t.ID = cfg.ID
 	t.Name = cfg.Name

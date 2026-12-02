@@ -263,10 +263,12 @@ export function Sites() {
                   </td>
                   <td>{site.device_online ? "在线" : "离线"}</td>
                   <td>
-                    {certificateStatus(
-                      site,
-                      devices.data.find((d) => d.id === site.device_id),
-                    )}
+                    {!suffix
+                      ? "入口已停用"
+                      : certificateStatus(
+                          site,
+                          devices.data.find((d) => d.id === site.device_id),
+                        )}
                     {site.expires && (
                       <div className="muted small">
                         到期 {time(site.expires)}
@@ -287,6 +289,7 @@ export function Sites() {
                         size="sm"
                         variant="ghost"
                         aria-label={`编辑 ${site.domain}`}
+                        disabled={!suffix}
                         onClick={() => setEditor(site)}
                       >
                         <Pencil size={15} />

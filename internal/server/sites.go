@@ -109,12 +109,25 @@ func (s *Server) saveSiteSettings(w http.ResponseWriter, r *http.Request) {
 	defer s.opMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || (len(s.sites) > 0 && cfg.Suffix != s.siteSettings.Suffix) {
-		apiError(w, 409, "settings_in_use", errors.New("已有站点使用该后缀"))
+	if s.closed {
+		apiError(w, 503, "closed", errors.New("服务端正在退出"))
 		return
 	}
 	var prepared *siteGateway
 	if cfg.Suffix != "" {
+		for domain := range s.sites {
+			_, suffix, _ := strings.Cut(domain, ".")
+			if suffix != cfg.Suffix {
+				apiError(w, 409, "settings_in_use", errors.New("已有站点使用其他后缀"))
+				return
+			}
+		}
+		for _, t := range s.tunnels {
+			if t.Protocol != "udp" && (t.PublicPort == cfg.HTTPSPort || t.PublicPort == cfg.HTTPPort) {
+				apiError(w, 409, "port_in_use", errors.New("入口端口已分配给隧道："+t.Name))
+				return
+			}
+		}
 		if s.gateway != nil && (cfg.HTTPSPort != s.siteSettings.HTTPSPort || cfg.HTTPPort != s.siteSettings.HTTPPort) {
 			apiError(w, 409, "settings_in_use", errors.New("更换监听端口前请先停用站点入口"))
 			return
@@ -145,6 +158,9 @@ func (s *Server) saveSiteSettings(w http.ResponseWriter, r *http.Request) {
 		s.startGatewayLocked(prepared)
 	}
 	if cfg.Suffix == "" && s.gateway != nil {
+		for domain := range s.sites {
+			s.retireSiteLocked(domain, true)
+		}
 		s.gateway.close()
 		s.gateway = nil
 	}

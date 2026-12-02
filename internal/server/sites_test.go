@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Sanjeever/tunnelquay/internal/store"
 )
 
 func freeSitePort(t *testing.T) int {
@@ -103,6 +105,25 @@ func TestSiteRegistration(t *testing.T) {
 	var saved []siteConfig
 	if err := s.Store.All("sites", &saved); err != nil || len(saved) != 1 || saved[0].TargetPort != 8080 {
 		t.Fatal(saved, err)
+	}
+	reserved := store.Tunnel{Name: "保留端口", DeviceID: id, Host: "127.0.0.1", TargetPort: 80, PublicPort: settings.HTTPSPort, Protocol: "tcp"}
+	if _, err := s.SaveTunnel(reserved); err == nil {
+		t.Fatal("停用隧道占用了站点入口端口")
+	}
+	settings.Suffix = ""
+	if r := admin("PUT", "/api/site-settings", settings); r.Code != 200 {
+		t.Fatal(r.Body.String())
+	}
+	if _, err := s.SaveTunnel(reserved); err != nil {
+		t.Fatal(err)
+	}
+	settings.Suffix = "apps.example.com"
+	if r := admin("PUT", "/api/site-settings", settings); r.Code != 409 {
+		t.Fatal("入口占用了隧道已分配的端口")
+	}
+	settings.HTTPSPort = freeSitePort(t)
+	if r := admin("PUT", "/api/site-settings", settings); r.Code != 200 {
+		t.Fatal(r.Body.String())
 	}
 	if r := admin("DELETE", "/api/sites/nas.apps.example.com", nil); r.Code != 200 {
 		t.Fatal(r.Body.String())
