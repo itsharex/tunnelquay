@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -39,9 +40,14 @@ func TestSiteACMELifecycle(t *testing.T) {
 	s := testServer(t)
 	device, _ := testClient(t, s)
 	settings := siteSettings{Suffix: "apps.example.com", HTTPSPort: freeSitePort(t), HTTPPort: freeSitePort(t)}
+	validationPort := settings.HTTPPort
+	var publicTLS string
+	if executable := os.Getenv("TUNNELQUAY_TEST_NGINX"); executable != "" {
+		validationPort, publicTLS = testNginxIngress(t, executable, settings)
+	}
 	database := db.NewMemoryStore()
 	authority := ca.New(logger, database, "", "rsa", 0, 1, map[string]ca.Profile{"default": {Description: "测试证书"}})
-	validator := va.New(logger, settings.HTTPPort, settings.HTTPSPort, true, resolver, database)
+	validator := va.New(logger, validationPort, settings.HTTPSPort, true, resolver, database)
 	wfeServer := wfe.New(logger, database, validator, authority, nil, true, false, 0, 0)
 	directory := httptest.NewTLSServer(wfeServer.Handler())
 	defer directory.Close()
@@ -101,13 +107,17 @@ func TestSiteACMELifecycle(t *testing.T) {
 	siteRoots := x509.NewCertPool()
 	siteRoots.AddCert(authority.GetRootCert(0).Cert)
 	access := func(name string, prefix bool) error {
-		raw, err := net.DialTimeout("tcp", g.https.Addr().String(), 3*time.Second)
+		addr, source := g.https.Addr().String(), "192.0.2.77"
+		if publicTLS != "" && prefix {
+			addr, source = publicTLS, "127.0.0.1"
+		}
+		raw, err := net.DialTimeout("tcp", addr, 3*time.Second)
 		if err != nil {
 			return err
 		}
 		defer raw.Close()
 		raw.SetDeadline(time.Now().Add(5 * time.Second))
-		if prefix {
+		if prefix && publicTLS == "" {
 			if _, err = fmt.Fprint(raw, "PROXY TCP4 192.0.2.77 127.0.0.1 12345 443\r\n"); err != nil {
 				return err
 			}
@@ -128,7 +138,7 @@ func TestSiteACMELifecycle(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if response.StatusCode != 200 || string(body) != "192.0.2.77" {
+		if response.StatusCode != 200 || string(body) != source {
 			return fmt.Errorf("转发结果：%d %q", response.StatusCode, body)
 		}
 		return nil

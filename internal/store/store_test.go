@@ -5,6 +5,43 @@ import (
 	"time"
 )
 
+func TestMigrateExistingDatabaseForSites(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Put("tunnels", "existing", Tunnel{ID: "existing", PublicPort: 20001}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DB.Exec("DROP TABLE sites; PRAGMA user_version=1"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var tunnels []Tunnel
+	if err = s.All("tunnels", &tunnels); err != nil || len(tunnels) != 1 || tunnels[0].PublicPort != 20001 {
+		t.Fatal(tunnels, err)
+	}
+	site := map[string]string{"domain": "nas.apps.example.com", "device_id": "a"}
+	if err = s.Put("sites", site["domain"], site); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.DeleteDevice("a", nil); err != nil {
+		t.Fatal(err)
+	}
+	var sites []map[string]string
+	if err = s.All("sites", &sites); err != nil || len(sites) != 0 {
+		t.Fatal(sites, err)
+	}
+}
+
 func TestHistoryRetentionFilteringAndRecovery(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
