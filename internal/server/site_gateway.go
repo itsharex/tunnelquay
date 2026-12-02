@@ -76,17 +76,27 @@ func (s *Server) prepareGatewayWithIssuer(cfg siteSettings, issuer certmagic.ACM
 	issuer.AltHTTPPort = cfg.HTTPPort
 	g.issuer = certmagic.NewACMEIssuer(g.magic, issuer)
 	g.magic.Issuers = []certmagic.Issuer{serviceIssuer{g.issuer}}
-	g.web = &http.Server{Handler: http.HandlerFunc(s.serveSite), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10,
-		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-			s.mu.RLock()
-			defer s.mu.RUnlock()
-			state := g.certs[strings.ToLower(hello.ServerName)]
-			now := time.Now()
-			if state == nil || state.pair == nil || now.Before(state.pair.Leaf.NotBefore) || !now.Before(state.pair.Leaf.NotAfter) {
-				return nil, errors.New("站点没有可用证书")
-			}
-			return state.pair, nil
-		}}}
+	certificate := func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		state := g.certs[strings.ToLower(hello.ServerName)]
+		now := time.Now()
+		if state == nil || state.pair == nil || now.Before(state.pair.Leaf.NotBefore) || !now.Before(state.pair.Leaf.NotAfter) {
+			return nil, errors.New("站点没有可用证书")
+		}
+		return state.pair, nil
+	}
+	g.web = &http.Server{
+		Handler: http.HandlerFunc(s.serveSite), ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10,
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: certificate,
+			// 恢复 TLS 会话时也要核对站点仍已启用；恢复握手可能跳过 GetCertificate。
+			GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+				_, err := certificate(hello)
+				return nil, err
+			},
+		},
+	}
 	g.validation = &http.Server{Handler: g.issuer.HTTPChallengeHandler(http.NotFoundHandler()), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
 	return g, nil
 }

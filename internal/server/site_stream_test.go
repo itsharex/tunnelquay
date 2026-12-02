@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sanjeever/tunnelquay/internal/store"
 	"golang.org/x/net/websocket"
 )
 
@@ -136,5 +137,13 @@ func TestSiteStreamingAndDisable(t *testing.T) {
 	err = websocket.Message.Receive(ws, &echo)
 	if e, ok := err.(net.Error); err == nil || ok && e.Timeout() {
 		t.Fatal("停用站点没有断开 WebSocket", err)
+	}
+	waitFor(t, func() bool { s.mu.RLock(); defer s.mu.RUnlock(); return len(s.connections) == 0 })
+	if err := s.flushHistory(); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := s.Store.History(store.Filter{TunnelID: cfg.Domain, Protocol: "https", State: "history", Page: 1, Limit: 4})
+	if err != nil || total != 4 || len(rows) != 4 || rows[0].Result != "interrupted" || rows[0].Up == 0 || rows[0].Down == 0 {
+		t.Fatal("站点历史未记录中断与双向流量", rows, err)
 	}
 }

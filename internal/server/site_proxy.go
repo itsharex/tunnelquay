@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -54,8 +55,41 @@ func siteTransport(p *peer, target string) *http.Transport {
 				transport.Abort(stream)
 				return nil, fmt.Errorf("设备流不支持 HTTP 传输")
 			}
-			return conn, nil
+			return siteUpstreamConn{conn}, nil
 		},
+	}
+}
+
+// Yamux 的 Close 传播半关闭，HTTP Transport 的 Close 还须唤醒正在读取的协程。
+type siteUpstreamConn struct{ net.Conn }
+
+func (c siteUpstreamConn) Close() error {
+	c.SetDeadline(time.Now())
+	return c.Conn.Close()
+}
+
+type siteUpgradeWriter struct {
+	http.ResponseWriter
+	connection *activeConnection
+}
+
+func (w siteUpgradeWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w siteUpgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	c := w.connection
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	select {
+	case <-c.done:
+		conn.Close()
+		return nil, nil, net.ErrClosed
+	default:
+		c.local = conn
+		return conn, rw, nil
 	}
 }
 
@@ -142,7 +176,14 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	result, reason := "closed", "HTTP 请求结束"
-	defer func() { s.finish(c, result, reason) }()
+	completed := false
+	defer func() {
+		if !completed || ctx.Err() != nil {
+			s.finish(c, "interrupted", "请求或响应传输中断")
+			return
+		}
+		s.finish(c, result, reason)
+	}()
 	r = r.WithContext(ctx)
 	if r.Body != nil && r.Body != http.NoBody {
 		r.Body = siteBody{r.Body, c, true}
@@ -180,5 +221,9 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "无法访问站点目标", 502)
 		},
 	}
+	if r.Header.Get("Upgrade") != "" {
+		w = siteUpgradeWriter{w, c}
+	}
 	proxy.ServeHTTP(w, r)
+	completed = true
 }
