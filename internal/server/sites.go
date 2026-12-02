@@ -31,6 +31,8 @@ type siteRuntime struct {
 	siteConfig
 	allow       []netip.Prefix
 	targetError string
+	peer        *peer
+	upstream    *http.Transport
 }
 
 type siteView struct {
@@ -180,6 +182,7 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 500, "storage_failed", err)
 		return
 	}
+	s.retireSiteLocked(cfg.Domain, !cfg.Enabled)
 	s.sites[cfg.Domain] = &siteRuntime{siteConfig: cfg, allow: allow}
 	respond(w, 200, cfg)
 }
@@ -196,6 +199,7 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 500, "storage_failed", err)
 		return
 	}
+	s.retireSiteLocked(domain, true)
 	delete(s.sites, domain)
 	respond(w, 200, map[string]bool{"ok": true})
 }

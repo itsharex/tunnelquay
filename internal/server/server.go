@@ -191,6 +191,9 @@ func (s *Server) Close() error {
 	s.opMu.Lock()
 	s.mu.Lock()
 	s.closed = true
+	for domain := range s.sites {
+		s.retireSiteLocked(domain, true)
+	}
 	for id := range s.running {
 		s.stopLocked(id)
 	}
@@ -294,6 +297,11 @@ func (s *Server) servePeer(session *transport.Session) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.peers, d.ID)
+		for domain, site := range s.sites {
+			if site.DeviceID == d.ID {
+				s.retireSiteLocked(domain, true)
+			}
+		}
 		dev := s.devices[d.ID]
 		dev.Online = false
 		dev.RTT = nil

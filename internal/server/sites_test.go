@@ -1,7 +1,13 @@
 package server
 
 import (
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -13,6 +19,62 @@ func freeSitePort(t *testing.T) int {
 	}
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port
+}
+
+func TestSiteForwardingThroughDevice(t *testing.T) {
+	s := testServer(t)
+	deviceA, stopA := testClient(t, s)
+	deviceB, _ := testClient(t, s)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s %s %s ", r.Host, r.Header.Get("X-Forwarded-Proto"), r.Header.Get("X-Forwarded-For"))
+		io.Copy(w, r.Body)
+	}))
+	defer up.Close()
+	cfg := siteConfig{Domain: "a.apps.example.com", DeviceID: deviceA, Host: "127.0.0.1", TargetPort: up.Listener.Addr().(*net.TCPAddr).Port, Enabled: true}
+	s.mu.Lock()
+	s.siteSettings.Suffix = "apps.example.com"
+	s.mu.Unlock()
+	admin := deviceAdmin(t, s)
+	register := func(method, path string) {
+		t.Helper()
+		if res := admin(method, path, cfg); res.Code != 200 {
+			t.Fatal(res.Body.String())
+		}
+	}
+	register("POST", "/api/sites")
+	cfg.Domain = "b.apps.example.com"
+	cfg.DeviceID = deviceB
+	register("POST", "/api/sites")
+	call := func(host, sni string, code int) string {
+		t.Helper()
+		r := httptest.NewRequest("POST", "https://"+host+"/echo", strings.NewReader("测试正文"))
+		r.TLS = &tls.ConnectionState{ServerName: sni}
+		r.RemoteAddr = "192.0.2.13:9999"
+		r.Header.Set("X-Forwarded-For", "192.0.2.99")
+		res := httptest.NewRecorder()
+		s.serveSite(res, r)
+		if res.Code != code {
+			t.Fatalf("%s: %d %s", host, res.Code, res.Body.String())
+		}
+		return res.Body.String()
+	}
+	for _, name := range []string{"a.apps.example.com", "b.apps.example.com"} {
+		if body := call(name, name, 200); body != name+" https 192.0.2.13 测试正文" {
+			t.Fatal(body)
+		}
+	}
+	call(cfg.Domain, "a.apps.example.com", 421)
+	stopA()
+	waitFor(t, func() bool { s.mu.RLock(); defer s.mu.RUnlock(); return s.peers[deviceA] == nil })
+	call("a.apps.example.com", "a.apps.example.com", 503)
+	call(cfg.Domain, cfg.Domain, 200)
+	cfg.AllowCIDRs = "198.51.100.0/24"
+	register("PUT", "/api/sites/"+cfg.Domain)
+	call(cfg.Domain, cfg.Domain, 403)
+	cfg.AllowCIDRs = ""
+	cfg.TargetPort = freeSitePort(t)
+	register("PUT", "/api/sites/"+cfg.Domain)
+	call(cfg.Domain, cfg.Domain, 502)
 }
 
 func TestSiteRegistration(t *testing.T) {

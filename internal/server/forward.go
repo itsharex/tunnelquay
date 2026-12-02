@@ -17,6 +17,7 @@ import (
 
 type activeConnection struct {
 	mu        sync.Mutex
+	cancel    context.CancelFunc
 	record    store.Connection
 	stream    protocol.Stream
 	local     net.Conn
@@ -36,6 +37,9 @@ func (c *activeConnection) close() {
 		close(c.done)
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		if c.cancel != nil {
+			c.cancel()
+		}
 		if c.local != nil {
 			c.local.Close()
 		}
@@ -48,6 +52,10 @@ func (c *activeConnection) close() {
 func (s *Server) newConnection(r *runtimeTunnel, network, source string, local net.Conn, addr *net.UDPAddr) *activeConnection {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.newConnectionLocked(r, network, source, local, addr)
+}
+
+func (s *Server) newConnectionLocked(r *runtimeTunnel, network, source string, local net.Conn, addr *net.UDPAddr) *activeConnection {
 	full := s.historyBacklog.Load() >= 4096
 	if s.closed || r.retired || !r.allowsSource(source) || (r.cfg.Protocol != "both" && r.cfg.Protocol != network) || len(s.connections) >= 1024 || full {
 		return nil
@@ -160,23 +168,29 @@ func (s *Server) openForward(c *activeConnection, p *peer) (protocol.Stream, err
 		return nil, errors.New("连接已关闭")
 	default:
 	}
-	stream.SetDeadline(time.Now().Add(20 * time.Second))
-	m := protocol.Message{Type: "dial", Network: network, Target: target}
-	if err = protocol.Write(stream, m); err != nil {
+	if err := dialTarget(stream, network, target); err != nil {
 		transport.Abort(stream)
 		return nil, err
+	}
+	return stream, nil
+}
+
+func dialTarget(stream protocol.Stream, network, target string) error {
+	stream.SetDeadline(time.Now().Add(20 * time.Second))
+	if err := protocol.Write(stream, protocol.Message{Type: "dial", Network: network, Target: target}); err != nil {
+		return err
 	}
 	var reply protocol.Message
-	if err = protocol.Read(stream, &reply); err != nil {
-		transport.Abort(stream)
-		return nil, err
+	if err := protocol.Read(stream, &reply); err != nil {
+		return err
 	}
 	if reply.Error != "" {
-		transport.Abort(stream)
-		return nil, errors.New(reply.Error)
+		return errors.New(reply.Error)
 	}
-	stream.SetDeadline(time.Time{})
-	return stream, nil
+	if reply.Type != "ready" {
+		return errors.New("客户端未确认目标连接")
+	}
+	return stream.SetDeadline(time.Time{})
 }
 
 func (s *Server) acceptTCP(r *runtimeTunnel, p *peer, listener net.Listener) {
