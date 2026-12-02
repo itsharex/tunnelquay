@@ -40,6 +40,15 @@ export function EndpointPicker({
           ? "客户端不支持端口发现，请升级客户端或手动填写"
           : "";
   const deviceId = device?.id;
+  const previousDeviceId = useRef(deviceId);
+
+  useEffect(() => {
+    if (previousDeviceId.current !== deviceId) {
+      previousDeviceId.current = deviceId;
+      setOpen(true);
+      setQuery("");
+    }
+  }, [deviceId]);
 
   useEffect(() => {
     setSnapshot(null);

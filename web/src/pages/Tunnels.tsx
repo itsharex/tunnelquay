@@ -347,6 +347,7 @@ export function Tunnels() {
               设备
               <select
                 name="device_id"
+                aria-label="设备"
                 value={selectedDeviceId}
                 onChange={(e) =>
                   setEdit({ ...edit, device_id: e.target.value })
@@ -365,7 +366,6 @@ export function Tunnels() {
               )}
             </label>
             <EndpointPicker
-              key={selectedDeviceId}
               device={devices.data.find((d) => d.id === selectedDeviceId)}
               tunnels={tunnels.data}
               initiallyOpen={!edit.id && !edit.target_port}

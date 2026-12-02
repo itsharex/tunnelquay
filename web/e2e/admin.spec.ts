@@ -367,3 +367,198 @@ test("真实设备、隧道管理、连接筛选及响应式布局", async ({ pa
   await expect(page.getByText("暂无设备", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("端口选择边界：设备切换、迟到响应与失败状态（模拟 API）", async ({
+  page,
+}) => {
+  const devices = [
+    {
+      id: "first",
+      name: "第一台设备",
+      online: true,
+      capabilities: ["endpoint-discovery-v1"],
+    },
+    {
+      id: "second",
+      name: "第二台设备",
+      online: true,
+      capabilities: ["endpoint-discovery-v1"],
+    },
+    { id: "old", name: "旧客户端", online: true, capabilities: ["tcp", "udp"] },
+    {
+      id: "offline",
+      name: "离线设备",
+      online: false,
+      capabilities: ["endpoint-discovery-v1"],
+    },
+  ];
+  let releaseFirst!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let firstStarted = false;
+  let firstReturned = false;
+  let phase = "normal";
+  let unsupportedRequests = 0;
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me")
+      return route.fulfill({ json: { must_change_password: false } });
+    if (path === "/api/version")
+      return route.fulfill({ json: { version: "dev" } });
+    if (path === "/api/devices") return route.fulfill({ json: devices });
+    if (path === "/api/tunnels") return route.fulfill({ json: [] });
+    if (path === "/api/settings")
+      return route.fulfill({ json: { public_address: "127.0.0.1" } });
+    if (path === "/api/devices/first/endpoints") {
+      firstStarted = true;
+      await held;
+      await route.fulfill({
+        json: {
+          collected_at: new Date().toISOString(),
+          endpoints: [
+            {
+              family: "ipv4",
+              bind_address: "127.0.0.1",
+              host: "127.0.0.1",
+              port: 1111,
+              protocol: "tcp",
+              process_name: "迟到进程",
+            },
+          ],
+          truncated: false,
+        },
+      });
+      firstReturned = true;
+      return;
+    }
+    if (path === "/api/devices/second/endpoints") {
+      if (phase === "error")
+        return route.fulfill({
+          status: 502,
+          json: { error: "读取设备端口失败：权限不足" },
+        });
+      const endpoints =
+        phase === "empty"
+          ? []
+          : phase === "partial"
+            ? [
+                {
+                  family: "ipv6",
+                  bind_address: "::",
+                  host: "::1",
+                  port: 443,
+                  protocol: "tcp",
+                  process_name: "IPv6 服务",
+                },
+              ]
+            : [
+                {
+                  family: "ipv4",
+                  bind_address: "192.168.1.12",
+                  host: "192.168.1.12",
+                  port: 2222,
+                  protocol: "udp",
+                },
+              ];
+      return route.fulfill({
+        json: {
+          collected_at: new Date().toISOString(),
+          endpoints,
+          truncated: phase === "partial",
+          warnings: phase === "partial" ? ["无法读取 UDP IPv6 端口"] : [],
+        },
+      });
+    }
+    unsupportedRequests++;
+    return route.fulfill({ status: 404, json: { error: "不应请求该接口" } });
+  });
+  try {
+    await page.goto(`http://${address}`);
+    await page.getByRole("button", { name: "新建隧道", exact: true }).click();
+    await expect.poll(() => firstStarted).toBe(true);
+    await expect(
+      page.getByText("正在读取设备端口…", { exact: true }),
+    ).toBeVisible();
+    await page.getByLabel("名称", { exact: true }).fill("保留名称");
+    await page.getByLabel("设备", { exact: true }).selectOption("second");
+    const endpoint = page.getByRole("button", {
+      name: "选择 UDP 192.168.1.12:2222",
+      exact: true,
+    });
+    await expect(endpoint).toBeVisible();
+    await expect(endpoint.locator(".endpoint-process")).toHaveText("—");
+    releaseFirst();
+    await expect.poll(() => firstReturned).toBe(true);
+    await expect(page.getByText("迟到进程", { exact: true })).toHaveCount(0);
+    await endpoint.click();
+    await expect(page.getByLabel("目标地址", { exact: true })).toHaveValue(
+      "192.168.1.12",
+    );
+    await expect(page.getByLabel("协议", { exact: true })).toHaveValue("udp");
+    await page.getByRole("button", { name: "从设备选择", exact: true }).click();
+    await page
+      .getByRole("searchbox", { name: "搜索设备端口" })
+      .fill("不存在的服务");
+    await expect(page.getByText("无匹配端口", { exact: true })).toBeVisible();
+    await page.getByRole("searchbox", { name: "搜索设备端口" }).fill("");
+    phase = "empty";
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(
+      page.getByText("未发现可选端口", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("目标端口", { exact: true })).toHaveValue(
+      "2222",
+    );
+    phase = "error";
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "读取设备端口失败：权限不足",
+    );
+    await expect(page.getByText("未发现可选端口", { exact: true })).toHaveCount(
+      0,
+    );
+    phase = "partial";
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(
+      page.getByText("无法读取 UDP IPv6 端口", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("端口过多，列表已截断", { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "选择 TCP [::]:443 IPv6 服务", exact: true })
+      .click();
+    await expect(page.getByLabel("目标地址", { exact: true })).toHaveValue(
+      "::1",
+    );
+    await expect(page.getByLabel("目标端口", { exact: true })).toHaveValue(
+      "443",
+    );
+    await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+      "保留名称",
+    );
+    await page.getByLabel("设备", { exact: true }).selectOption("old");
+    await expect(
+      page.getByText("客户端不支持端口发现，请升级客户端或手动填写", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.getByLabel("设备", { exact: true }).selectOption("offline");
+    await expect(
+      page.getByText("设备离线，无法读取端口", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "手动填写", exact: true }).click();
+    await expect(page.getByLabel("目标地址", { exact: true })).toBeFocused();
+    await page.getByLabel("目标地址", { exact: true }).fill("nas.local");
+    await expect(page.getByLabel("目标地址", { exact: true })).toHaveValue(
+      "nas.local",
+    );
+    expect(unsupportedRequests).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {
+    releaseFirst();
+  }
+});

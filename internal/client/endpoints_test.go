@@ -87,3 +87,44 @@ func TestCollectLiveEndpoints(t *testing.T) {
 		})
 	}
 }
+
+func TestWildcardEndpointDisappearsAfterClose(t *testing.T) {
+	for _, tc := range []struct{ network, bind, host string }{
+		{"tcp4", "0.0.0.0", "127.0.0.1"},
+		{"tcp6", "::", "::1"},
+	} {
+		t.Run(tc.network, func(t *testing.T) {
+			listener, err := net.Listen(tc.network, net.JoinHostPort(tc.bind, "0"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			port := listener.Addr().(*net.TCPAddr).Port
+			ctx, cancel := context.WithTimeout(context.Background(), protocol.EndpointDiscoveryTimeout)
+			defer cancel()
+			for _, active := range []bool{true, false} {
+				if !active {
+					if err := listener.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				snapshot, err := collectEndpoints(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := false
+				for _, item := range snapshot.Endpoints {
+					if item.Protocol == "tcp" && int(item.Port) == port && item.BindAddress == tc.bind {
+						found = true
+						if item.Host != tc.host {
+							t.Errorf("通配绑定未转换为回环目标：%+v", item)
+						}
+					}
+				}
+				if found != active {
+					t.Fatalf("端口快照未随监听启停更新，监听=%v，发现=%v", active, found)
+				}
+			}
+		})
+	}
+}
