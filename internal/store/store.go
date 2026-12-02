@@ -88,7 +88,7 @@ func Open(dir string) (*Store, error) {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version > 1 {
+	if version > 2 {
 		return fail(errors.New("数据库版本高于当前程序支持范围"))
 	}
 	if version == 0 {
@@ -107,6 +107,21 @@ CREATE INDEX history_device ON history(device_id, started DESC);
 CREATE TABLE upgrades (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
 PRAGMA user_version=1;`)
 		if e != nil {
+			tx.Rollback()
+			return fail(e)
+		}
+		if e = tx.Commit(); e != nil {
+			return fail(e)
+		}
+	}
+	if version < 2 {
+		tx, e := db.Begin()
+		if e != nil {
+			return fail(e)
+		}
+		if _, e = tx.Exec(`CREATE TABLE sites (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+CREATE UNIQUE INDEX sites_domain ON sites(json_extract(payload,'$.domain'));
+PRAGMA user_version=2;`); e != nil {
 			tx.Rollback()
 			return fail(e)
 		}
@@ -162,7 +177,7 @@ func (s *Store) Set(key, value string) error {
 	return err
 }
 func (s *Store) Put(table, id string, v any) error {
-	if table != "devices" && table != "tunnels" && table != "upgrades" {
+	if table != "devices" && table != "tunnels" && table != "upgrades" && table != "sites" {
 		return errors.New("存储资源无效")
 	}
 	b, err := json.Marshal(v)
@@ -173,7 +188,7 @@ func (s *Store) Put(table, id string, v any) error {
 	return err
 }
 func (s *Store) All(table string, v any) error {
-	if table != "devices" && table != "tunnels" && table != "upgrades" {
+	if table != "devices" && table != "tunnels" && table != "upgrades" && table != "sites" {
 		return errors.New("存储资源无效")
 	}
 	rows, err := s.DB.Query("SELECT payload FROM " + table + " ORDER BY id")
@@ -218,6 +233,9 @@ func (s *Store) DeleteDevice(id string, tunnelIDs []string) error {
 		}
 	}
 	if _, err = tx.Exec("DELETE FROM upgrades WHERE json_extract(payload,'$.device_id')=?", id); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("DELETE FROM sites WHERE json_extract(payload,'$.device_id')=?", id); err != nil {
 		return err
 	}
 	return tx.Commit()

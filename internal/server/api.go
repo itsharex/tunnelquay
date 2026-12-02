@@ -102,6 +102,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/client/install.sh", s.clientInstallScript)
 	mux.HandleFunc("GET /api/client/binary", s.clientBinary)
 	protected := http.NewServeMux()
+	protected.HandleFunc("GET /api/sites", s.listSites)
+	protected.HandleFunc("POST /api/sites", s.saveSite)
+	protected.HandleFunc("PUT /api/sites/{domain}", s.saveSite)
+	protected.HandleFunc("DELETE /api/sites/{domain}", s.deleteSite)
+	protected.HandleFunc("GET /api/site-settings", s.getSiteSettings)
+	protected.HandleFunc("PUT /api/site-settings", s.saveSiteSettings)
 	protected.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
 		changed, err := s.Store.Get("password_changed")
 		if err != nil {

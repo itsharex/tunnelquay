@@ -75,6 +75,11 @@ func (s *Server) DeleteDevice(id string) error {
 		delete(s.rateSamples, tid)
 	}
 	delete(s.devices, id)
+	for domain, site := range s.sites {
+		if site.DeviceID == id {
+			delete(s.sites, domain)
+		}
+	}
 	return nil
 }
 

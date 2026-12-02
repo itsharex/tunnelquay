@@ -41,6 +41,8 @@ type Server struct {
 	devices            map[string]store.Device
 	tunnels            map[string]*store.Tunnel
 	running            map[string]*runtimeTunnel
+	sites              map[string]*siteRuntime
+	siteSettings       siteSettings
 	udpQueuedBytes     atomic.Int64
 	historyBacklog     atomic.Int64
 	peerSlots          chan struct{}
@@ -106,6 +108,9 @@ func New(opts Options) (*Server, error) {
 		s.tunnels[t.ID] = &t
 	}
 	if err = s.initAdmin(); err != nil {
+		return fail(err)
+	}
+	if err = s.loadSites(); err != nil {
 		return fail(err)
 	}
 	return s, nil
